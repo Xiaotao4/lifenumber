@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生涯運數</title>
+<style>
+body {
+  font-family: "Noto Sans TC", sans-serif;
+  text-align: center;
+  background: #f5f5f5;
+  margin: 0;
+  padding: 20px;
+}
+h1 {
+  color: #333;
+  font-size: 26px;
+  margin-bottom: 10px;
+}
+input {
+  padding: 8px;
+  font-size: 18px;
+  width: 200px;
+  text-align: center;
+  margin: 8px;
+  border: 1px solid #aaa;
+  border-radius: 6px;
+}
+#result {
+  font-size: 24px;
+  font-weight: bold;
+  color: #222;
+  margin-top: 10px;
+}
+canvas {
+  background: #fff;
+  border: 2px solid #444;
+  margin-top: 20px;
+  width: 90%;
+  max-width: 360px;
+  height: auto;
+}
+</style>
+</head>
+<body>
+
+<h1>生涯運數</h1>
+
+<div>
+  <input type="text" id="name" placeholder="請輸入姓名" oninput="calculate()"><br>
+  <input type="text" id="birthday" placeholder="請輸入生日 (YYYYMMDD)" oninput="calculate()">
+</div>
+
+<div id="result"></div>
+<canvas id="canvas" width="360" height="360"></canvas>
+
+<script>
+function calculate() {
+  const name = document.getElementById("name").value.trim();
+  const birthdayInput = document.getElementById("birthday").value.trim();
+  const resultDiv = document.getElementById("result");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+
+  if (!birthdayInput.match(/^\d{8}$/)) {
+    resultDiv.textContent = "請輸入正確格式：YYYYMMDD（共8碼）";
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const size = 360;
+  const cell = size / 3;
+
+  // 畫九宮格
+  ctx.strokeStyle = "#555";
+  ctx.lineWidth = 2;
+  for (let i = 1; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * cell, 0);
+    ctx.lineTo(i * cell, size);
+    ctx.moveTo(0, i * cell);
+    ctx.lineTo(size, i * cell);
+    ctx.stroke();
+  }
+
+  // 九宮的數字
+  ctx.font = "28px Arial";
+  ctx.fillStyle = "#333";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const positions = {
+    1: [cell * 0.5, cell * 0.5],
+    2: [cell * 1.5, cell * 0.5],
+    3: [cell * 2.5, cell * 0.5],
+    4: [cell * 0.5, cell * 1.5],
+    5: [cell * 1.5, cell * 1.5],
+    6: [cell * 2.5, cell * 1.5],
+    7: [cell * 0.5, cell * 2.5],
+    8: [cell * 1.5, cell * 2.5],
+    9: [cell * 2.5, cell * 2.5],
+  };
+  for (let i = 1; i <= 9; i++) {
+    const [x, y] = positions[i];
+    ctx.fillText(i.toString(), x, y);
+  }
+
+  // 拆生日數字
+  const digits = birthdayInput.split("").map(Number).filter(n => n !== 0);
+
+  // 計算三層數
+  const firstSum = digits.reduce((a, b) => a + b, 0);
+  const secondSum = firstSum.toString().split("").map(Number).reduce((a, b) => a + b, 0);
+  let finalSum = secondSum;
+  let displayText = "";
+  if (secondSum > 9) {
+    finalSum = secondSum.toString().split("").map(Number).reduce((a, b) => a + b, 0);
+    displayText = `${firstSum} / ${secondSum} / ${finalSum}`;
+  } else {
+    displayText = `${firstSum} / ${secondSum}`;
+  }
+
+  // 星座資料
+  const zodiac = getZodiacInfo(birthdayInput);
+  const zodiacText = `${zodiac.name}（${zodiac.num}）`;
+
+  // 顯示結果
+  resultDiv.innerHTML = `${name ? name + "：" : ""}<br><span style="font-size:28px;color:#000">${displayText}</span><br>${zodiacText}`;
+
+  // === 圖形參數 ===
+  const circleBase = 26;
+  const triangleBase = 46;
+  const squareBase = 60;
+  const overlapCircle = 8;
+  const overlapTriangle = 16;
+
+  const drawnCountsCircle = {};
+  const drawnCountsTriangle = {};
+
+  // 🔴 畫紅圈（生日數字）
+  digits.forEach(num => {
+    if (!positions[num]) return;
+    const [x, y] = positions[num];
+    const count = drawnCountsCircle[num] || 0;
+    drawCircle(ctx, x, y, circleBase + count * overlapCircle, "red");
+    drawnCountsCircle[num] = count + 1;
+  });
+
+  // 🟢 畫綠三角（前兩層，不含最終層）
+  const triangleNums = [];
+  [firstSum, secondSum].forEach(sum => {
+    const nums = sum.toString().split("").map(Number).filter(d => d !== 0);
+    nums.forEach(d => triangleNums.push({ num: d, from: sum }));
+  });
+
+  triangleNums.forEach(obj => {
+    const num = obj.num;
+    const from = obj.from;
+    // 🚫 不畫最終層
+    if (from === finalSum) return;
+    if (!positions[num]) return;
+    const [x, y] = positions[num];
+    const count = drawnCountsTriangle[num] || 0;
+    drawTriangle(ctx, x, y, triangleBase + count * overlapTriangle, "green");
+    drawnCountsTriangle[num] = count + 1;
+  });
+
+  // ⚫ 畫黑方（最終層）
+  if (positions[finalSum]) {
+    const [x, y] = positions[finalSum];
+    drawSquare(ctx, x, y, squareBase, "black");
+  }
+
+  // 🌟 畫星座金星
+  if (positions[zodiac.num]) {
+    const [x, y] = positions[zodiac.num];
+    drawStar(ctx, x, y, 5, 36, 18, "gold");
+  }
+
+  // 重畫數字
+  ctx.fillStyle = "#333";
+  for (let i = 1; i <= 9; i++) {
+    const [x, y] = positions[i];
+    ctx.fillText(i.toString(), x, y);
+  }
+}
+
+// === 繪圖函式 ===
+function drawCircle(ctx, x, y, r, color) {
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+function drawTriangle(ctx, x, y, size, color) {
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  const h = size * Math.sqrt(3) / 2;
+  ctx.moveTo(x, y - h / 1.5);
+  ctx.lineTo(x - size / 2, y + h / 3);
+  ctx.lineTo(x + size / 2, y + h / 3);
+  ctx.closePath();
+  ctx.stroke();
+}
+function drawSquare(ctx, x, y, size, color) {
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x - size / 2, y - size / 2, size, size);
+}
+function drawStar(ctx, cx, cy, spikes, outerRadius, innerRadius, color) {
+  let rot = Math.PI / 2 * 3;
+  let x = cx;
+  let y = cy;
+  const step = Math.PI / spikes;
+  ctx.beginPath();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.moveTo(cx, cy - outerRadius);
+  for (let i = 0; i < spikes; i++) {
+    x = cx + Math.cos(rot) * outerRadius;
+    y = cy + Math.sin(rot) * outerRadius;
+    ctx.lineTo(x, y);
+    rot += step;
+    x = cx + Math.cos(rot) * innerRadius;
+    y = cy + Math.sin(rot) * innerRadius;
+    ctx.lineTo(x, y);
+    rot += step;
+  }
+  ctx.lineTo(cx, cy - outerRadius);
+  ctx.closePath();
+  ctx.stroke();
+}
+
+// === 星座與對應數字 ===
+function getZodiacInfo(birthdayInput) {
+  const month = parseInt(birthdayInput.slice(4, 6));
+  const day = parseInt(birthdayInput.slice(6, 8));
+
+  if ((month === 3 && day >= 21) || (month === 4 && day <= 19)) return { name: "牡羊座", num: 1 };
+  if ((month === 4 && day >= 20) || (month === 5 && day <= 20)) return { name: "金牛座", num: 2 };
+  if ((month === 5 && day >= 21) || (month === 6 && day <= 20)) return { name: "雙子座", num: 3 };
+  if ((month === 6 && day >= 21) || (month === 7 && day <= 22)) return { name: "巨蟹座", num: 4 };
+  if ((month === 7 && day >= 23) || (month === 8 && day <= 22)) return { name: "獅子座", num: 5 };
+  if ((month === 8 && day >= 23) || (month === 9 && day <= 22)) return { name: "處女座", num: 6 };
+  if ((month === 9 && day >= 23) || (month === 10 && day <= 22)) return { name: "天秤座", num: 7 };
+  if ((month === 10 && day >= 23) || (month === 11 && day <= 21)) return { name: "天蠍座", num: 8 };
+  if ((month === 11 && day >= 22) || (month === 12 && day <= 21)) return { name: "射手座", num: 9 };
+  if ((month === 12 && day >= 22) || (month === 1 && day <= 19)) return { name: "魔羯座", num: 1 };
+  if ((month === 1 && day >= 20) || (month === 2 && day <= 18)) return { name: "水瓶座", num: 2 };
+  if ((month === 2 && day >= 19) || (month === 3 && day <= 20)) return { name: "雙魚座", num: 3 };
+  return { name: "未知", num: 5 };
+}
+</script>
+
+</body>
+</html>
